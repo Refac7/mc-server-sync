@@ -8,6 +8,7 @@ import com.swsk33.mcserversync.metadata.ModSide;
 import com.swsk33.mcserversync.model.ApiResult;
 import com.swsk33.mcserversync.model.ModFileInfo;
 import com.swsk33.mcserversync.util.HashUtils;
+import com.swsk33.mcserversync.util.ModJarUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -150,7 +151,7 @@ public class SyncService {
             Files.createDirectories(modFolder);
 
             progress(progressCallback, "正在扫描本地模组目录...");
-            Map<String, ModFileInfo> localBySha256 = scanLocalMods(modFolder);
+            Map<String, LocalModEntry> localBySha256 = scanLocalMods(modFolder);
             Map<String, ModFileInfo> serverBySha256 = new HashMap<>();
             for (ModFileInfo m : targetServerMods) {
                 serverBySha256.putIfAbsent(m.sha256, m);
@@ -175,12 +176,12 @@ public class SyncService {
                 }
             }
 
-            List<ModFileInfo> extraLocalMods = new ArrayList<>();
-            for (ModFileInfo localMod : localBySha256.values()) {
-                if (ignored.contains(localMod.filename)) {
+            List<LocalModEntry> extraLocalMods = new ArrayList<>();
+            for (LocalModEntry localMod : localBySha256.values()) {
+                if (ignored.contains(localMod.info.filename)) {
                     continue;
                 }
-                if (!serverBySha256.containsKey(localMod.sha256)) {
+                if (!serverBySha256.containsKey(localMod.info.sha256)) {
                     extraLocalMods.add(localMod);
                 }
             }
@@ -190,21 +191,64 @@ public class SyncService {
                 downloadedCount = downloadMods(config, modFolder, toDownload, errors, progressCallback);
             }
 
+            // Collect mod IDs and normalized names of all synced mods present on disk
+            // so old/duplicate versions of updated mods can be seamlessly replaced.
+            Set<String> syncedModIds = new HashSet<>();
+            Set<String> syncedBaseNames = new HashSet<>();
+            if (config.replaceOldModVersions) {
+                for (ModFileInfo serverMod : serverBySha256.values()) {
+                    if (ignored.contains(serverMod.filename)) {
+                        continue;
+                    }
+                    LocalModEntry existing = localBySha256.get(serverMod.sha256);
+                    String modId = existing != null ? existing.modId : null;
+                    if (modId == null) {
+                        Path downloadedPath = modFolder.resolve(serverMod.filename);
+                        if (Files.isRegularFile(downloadedPath)) {
+                            modId = ModJarUtils.readModId(downloadedPath);
+                        }
+                    }
+                    if (modId != null) {
+                        syncedModIds.add(modId);
+                    } else {
+                        String baseName = ModJarUtils.normalizeBaseName(serverMod.filename);
+                        if (!baseName.isEmpty()) {
+                            syncedBaseNames.add(baseName);
+                        }
+                    }
+                }
+            }
+
             int removedCount = 0;
+            int replacedOldCount = 0;
             int keptExtraCount = extraLocalMods.size();
-            if (config.removeExtraClientMods && !extraLocalMods.isEmpty()) {
-                progress(progressCallback, "正在清理客户端多余模组...");
-                for (ModFileInfo extra : extraLocalMods) {
-                    if (removeModFile(config, modFolder, extra, errors)) {
-                        removedCount++;
-                        keptExtraCount--;
+            if (!extraLocalMods.isEmpty()) {
+                for (LocalModEntry extra : extraLocalMods) {
+                    boolean isOldVersion = config.replaceOldModVersions && (
+                            (extra.modId != null && syncedModIds.contains(extra.modId)) ||
+                            (extra.modId == null && !extra.baseName.isEmpty() && syncedBaseNames.contains(extra.baseName))
+                    );
+                    if (isOldVersion) {
+                        progress(progressCallback, "正在清理旧版本模组: " + extra.info.filename);
+                        if (removeModFile(config, modFolder, extra.info, errors)) {
+                            replacedOldCount++;
+                            removedCount++;
+                            keptExtraCount--;
+                            LOGGER.info("Replaced old/duplicate mod version: {} (modId={})", extra.info.filename, extra.modId);
+                        }
+                    } else if (config.removeExtraClientMods) {
+                        progress(progressCallback, "正在清理客户端多余模组: " + extra.info.filename);
+                        if (removeModFile(config, modFolder, extra.info, errors)) {
+                            removedCount++;
+                            keptExtraCount--;
+                        }
                     }
                 }
             }
 
             String summary = String.format(
-                    "同步完成: 下载 %d 个, 跳过非双端 %d 个, 保留本地多余 %d 个, 移除 %d 个%s",
-                    downloadedCount, skippedServerOnly, keptExtraCount, removedCount,
+                    "同步完成: 下载 %d 个, 替换旧版 %d 个, 跳过非双端 %d 个, 保留本地多余 %d 个, 移除 %d 个%s",
+                    downloadedCount, replacedOldCount, skippedServerOnly, keptExtraCount, removedCount - replacedOldCount,
                     errors.isEmpty() ? "" : " (有 " + errors.size() + " 个错误)"
             );
             LOGGER.info(summary);
@@ -234,8 +278,11 @@ public class SyncService {
         return result.data != null ? result.data : List.of();
     }
 
-    private Map<String, ModFileInfo> scanLocalMods(Path modFolder) throws IOException {
-        Map<String, ModFileInfo> map = new HashMap<>();
+    private record LocalModEntry(ModFileInfo info, String modId, String baseName) {
+    }
+
+    private Map<String, LocalModEntry> scanLocalMods(Path modFolder) throws IOException {
+        Map<String, LocalModEntry> map = new HashMap<>();
         try (Stream<Path> stream = Files.list(modFolder)) {
             List<Path> files = stream.filter(Files::isRegularFile).toList();
             for (Path file : files) {
@@ -254,7 +301,9 @@ public class SyncService {
                             Files.size(file),
                             "both"
                     );
-                    map.putIfAbsent(info.sha256, info);
+                    String modId = ModJarUtils.readModId(file);
+                    String baseName = ModJarUtils.normalizeBaseName(name);
+                    map.putIfAbsent(info.sha256, new LocalModEntry(info, modId, baseName));
                 } catch (Exception e) {
                     LOGGER.warn("Failed to hash local mod {}: {}", name, e.getMessage());
                 }

@@ -45,6 +45,11 @@ public class SyncConfig {
     public boolean fetchClientMods = false;
 
     /**
+     * Default: true — automatically remove/backup old versions of mods that are synced from the server.
+     */
+    public boolean replaceOldModVersions = true;
+
+    /**
      * Default: false — do NOT delete extra mods present only on the client.
      */
     public boolean removeExtraClientMods = false;
@@ -107,6 +112,7 @@ public class SyncConfig {
         this.modFolder = defaults.modFolder;
         this.onlySyncBothSideMods = defaults.onlySyncBothSideMods;
         this.fetchClientMods = defaults.fetchClientMods;
+        this.replaceOldModVersions = defaults.replaceOldModVersions;
         this.removeExtraClientMods = defaults.removeExtraClientMods;
         this.softRemove = defaults.softRemove;
         this.autoSyncOnStartup = defaults.autoSyncOnStartup;
