@@ -22,7 +22,7 @@ public class SyncConfigScreen extends Screen {
 
     private int activeTab = 0; // 0 = Basic & Sync, 1 = API & Advanced
     private String statusMessage = "";
-    private int statusColor = 0xAAAAAA;
+    private int statusColor = 0xFFAAAAAA;
     private volatile boolean busy = false;
 
     // Draft values preserved across tab switches & resize
@@ -275,7 +275,7 @@ public class SyncConfigScreen extends Screen {
         config.resetDefaults();
         loadDraftFromConfig();
         statusMessage = Component.translatable("mc-server-sync.status.reset").getString();
-        statusColor = 0x55FF55;
+        statusColor = 0xFF55FF55;
         init();
     }
 
@@ -286,7 +286,7 @@ public class SyncConfigScreen extends Screen {
         busy = true;
         updateBusyState();
         statusMessage = Component.translatable("mc-server-sync.status.testing").getString();
-        statusColor = 0xFFFF55;
+        statusColor = 0xFFFFFF55;
 
         CompletableFuture.supplyAsync(() -> syncService.pingServer(config))
                 .thenAccept(res -> Minecraft.getInstance().execute(() -> {
@@ -294,10 +294,10 @@ public class SyncConfigScreen extends Screen {
                     updateBusyState();
                     if (res.success()) {
                         statusMessage = "连接成功: " + res.message();
-                        statusColor = 0x55FF55;
+                        statusColor = 0xFF55FF55;
                     } else {
                         statusMessage = "连接失败: " + res.message();
-                        statusColor = 0xFF5555;
+                        statusColor = 0xFFFF5555;
                     }
                 }));
     }
@@ -309,7 +309,7 @@ public class SyncConfigScreen extends Screen {
         busy = true;
         updateBusyState();
         statusMessage = "正在准备同步...";
-        statusColor = 0xFFFF55;
+        statusColor = 0xFFFFFF55;
 
         CompletableFuture.supplyAsync(() -> syncService.runSync(config, msg ->
                 Minecraft.getInstance().execute(() -> statusMessage = msg)
@@ -318,13 +318,13 @@ public class SyncConfigScreen extends Screen {
             updateBusyState();
             if (res.success()) {
                 statusMessage = res.summary() + (res.requiresRestart() ? " (请重启游戏以生效!)" : "");
-                statusColor = 0x55FF55;
+                statusColor = 0xFF55FF55;
                 if (res.requiresRestart()) {
                     McServerSyncClient.notifyRestartRequired(res);
                 }
             } else {
                 statusMessage = res.summary();
-                statusColor = 0xFF5555;
+                statusColor = 0xFFFF5555;
             }
         }));
     }
@@ -341,16 +341,16 @@ public class SyncConfigScreen extends Screen {
         int colLeft = centerX - 155;
         int colRight = centerX + 5;
 
-        graphics.centeredText(this.font, this.title, centerX, 10, 0xFFFFFF);
+        graphics.centeredText(this.font, this.title, centerX, 10, 0xFFFFFFFF);
 
         if (activeTab == 0) {
-            graphics.text(this.font, Component.translatable("mc-server-sync.label.host"), colLeft, 52, 0xCCCCCC);
-            graphics.text(this.font, Component.translatable("mc-server-sync.label.port"), colRight, 52, 0xCCCCCC);
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.host"), colLeft, 52, 0xFFCCCCCC);
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.port"), colRight, 52, 0xFFCCCCCC);
         } else {
-            graphics.text(this.font, Component.translatable("mc-server-sync.label.cf_key"), colLeft, 88, 0xCCCCCC);
-            graphics.text(this.font, Component.translatable("mc-server-sync.label.concurrency"), colLeft + 230, 88, 0xCCCCCC);
-            graphics.text(this.font, Component.translatable("mc-server-sync.label.ignore_names"), colLeft, 124, 0xCCCCCC);
-            graphics.text(this.font, Component.translatable("mc-server-sync.label.mod_folder"), colLeft, 160, 0xCCCCCC);
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.cf_key"), colLeft, 88, 0xFFCCCCCC);
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.concurrency"), colLeft + 230, 88, 0xFFCCCCCC);
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.ignore_names"), colLeft, 124, 0xFFCCCCCC);
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.mod_folder"), colLeft, 160, 0xFFCCCCCC);
         }
 
         if (statusMessage != null && !statusMessage.isEmpty()) {

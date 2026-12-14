@@ -39,10 +39,10 @@ public class RestartNoticeScreen extends Screen {
         int centerX = this.width / 2;
         int centerY = this.height / 2;
 
-        graphics.centeredText(this.font, this.title, centerX, centerY - 52, 0xFFAA00);
+        graphics.centeredText(this.font, this.title, centerX, centerY - 52, 0xFFFFAA00);
 
         Component body = Component.translatable("mc-server-sync.restart.body");
-        graphics.textWithWordWrap(this.font, body, centerX - 150, centerY - 28, 300, 0xFFFFFF);
+        graphics.textWithWordWrap(this.font, body, centerX - 150, centerY - 28, 300, 0xFFFFFFFF);
 
         if (syncResult != null && syncResult.summary() != null && !syncResult.summary().isEmpty()) {
             graphics.textWithWordWrap(
@@ -51,7 +51,7 @@ public class RestartNoticeScreen extends Screen {
                     centerX - 150,
                     centerY + 2,
                     300,
-                    0x55FF55
+                    0xFF55FF55
             );
         }
     }
