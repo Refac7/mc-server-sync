@@ -27,5 +27,9 @@
   "mc-server-sync.status.reset": "Defaults restored (click Save to persist)",
   "mc-server-sync.status.testing": "Testing connection...",
   "mc-server-sync.toast.updated_title": "Mod Sync Updated",
+  "mc-server-sync.restart.title": "Restart Required",
+  "mc-server-sync.restart.body": "Your mod list has been updated. Please restart Minecraft for the changes to take effect.",
+  "mc-server-sync.restart.quit": "Quit Game",
+  "mc-server-sync.restart.later": "Later",
   "key.mc-server-sync.open_config": "Open Mod Sync Config"
 }

@@ -1,5 +1,6 @@
 package com.swsk33.mcserversync.gui;
 
+import com.swsk33.mcserversync.McServerSyncClient;
 import com.swsk33.mcserversync.config.SyncConfig;
 import com.swsk33.mcserversync.sync.SyncService;
 import net.minecraft.client.Minecraft;
@@ -318,6 +319,9 @@ public class SyncConfigScreen extends Screen {
             if (res.success()) {
                 statusMessage = res.summary() + (res.requiresRestart() ? " (请重启游戏以生效!)" : "");
                 statusColor = 0x55FF55;
+                if (res.requiresRestart()) {
+                    McServerSyncClient.notifyRestartRequired(res);
+                }
             } else {
                 statusMessage = res.summary();
                 statusColor = 0xFF5555;

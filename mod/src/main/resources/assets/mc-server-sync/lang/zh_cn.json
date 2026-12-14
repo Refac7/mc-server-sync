@@ -27,5 +27,9 @@
   "mc-server-sync.status.reset": "已恢复默认配置 (点击保存生效)",
   "mc-server-sync.status.testing": "正在测试连接...",
   "mc-server-sync.toast.updated_title": "模组同步完成",
+  "mc-server-sync.restart.title": "模组列表已更新，需要重启游戏",
+  "mc-server-sync.restart.body": "检测到客户端模组已新增或移除。请退出并重新启动 Minecraft，以使变更的模组生效。",
+  "mc-server-sync.restart.quit": "退出游戏",
+  "mc-server-sync.restart.later": "稍后再说",
   "key.mc-server-sync.open_config": "打开模组同步配置面板"
 }

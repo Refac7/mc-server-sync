@@ -2,6 +2,7 @@ package com.swsk33.mcserversync;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.swsk33.mcserversync.config.SyncConfig;
+import com.swsk33.mcserversync.gui.RestartNoticeScreen;
 import com.swsk33.mcserversync.gui.SyncConfigScreen;
 import com.swsk33.mcserversync.sync.SyncService;
 import net.fabricmc.api.ClientModInitializer;
@@ -30,6 +31,13 @@ public class McServerSyncClient implements ClientModInitializer {
 
     private static final SyncService SYNC_SERVICE = new SyncService();
     private static KeyMapping openConfigKey;
+    private static volatile SyncService.SyncResult pendingRestartNotice;
+
+    public static void notifyRestartRequired(SyncService.SyncResult result) {
+        if (result != null && result.requiresRestart()) {
+            pendingRestartNotice = result;
+        }
+    }
 
     @Override
     public void onInitializeClient() {
@@ -51,6 +59,11 @@ public class McServerSyncClient implements ClientModInitializer {
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof TitleScreen || screen instanceof JoinMultiplayerScreen || screen instanceof PauseScreen) {
                 addConfigButton(client, screen);
+            }
+            if (screen instanceof TitleScreen && pendingRestartNotice != null) {
+                SyncService.SyncResult notice = pendingRestartNotice;
+                pendingRestartNotice = null;
+                client.execute(() -> client.gui.setScreen(new RestartNoticeScreen(screen, notice)));
             }
         });
 
@@ -82,6 +95,7 @@ public class McServerSyncClient implements ClientModInitializer {
             LOGGER.warn("Startup sync finished with errors: {}", result.summary());
             return;
         }
+        LOGGER.info("Startup sync check complete: {}", result.summary());
         if (result.requiresRestart()) {
             SystemToast.addOrUpdate(
                     client.gui.toastManager(),
@@ -89,8 +103,12 @@ public class McServerSyncClient implements ClientModInitializer {
                     Component.translatable("mc-server-sync.toast.updated_title"),
                     Component.literal(result.summary() + " 请重启游戏以加载新模组!")
             );
-        } else {
-            LOGGER.info("Startup sync check complete: {}", result.summary());
+            Screen current = client.gui.screen();
+            if (current instanceof TitleScreen) {
+                client.gui.setScreen(new RestartNoticeScreen(current, result));
+            } else {
+                pendingRestartNotice = result;
+            }
         }
     }
 }
