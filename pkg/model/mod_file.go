@@ -22,6 +22,12 @@ type ModFile struct {
 	Filename string `json:"filename"`
 	// 文件SHA256摘要值
 	Sha256 string `json:"sha256"`
+	// 文件SHA1摘要值（用于Modrinth API查询）
+	Sha1 string `json:"sha1,omitempty"`
+	// 文件SHA512摘要值（用于Modrinth API查询）
+	Sha512 string `json:"sha512,omitempty"`
+	// CurseForge MurmurHash2 指纹（用于CurseForge API查询）
+	Fingerprint uint32 `json:"fingerprint,omitempty"`
 	// 文件大小（字节）
 	Size int64 `json:"size"`
 	// 模组类型（双端或者客户端）
@@ -52,16 +58,19 @@ func NewModFile(filepath, modType string) (*ModFile, error) {
 		return nil, fmt.Errorf("%s 是目录，不是模组文件！", filepath)
 	}
 	// 文件摘要
-	checksum, e := util.CheckFileSHA256(filepath)
+	hashes, e := util.CheckFileHashes(filepath)
 	if e != nil {
 		return nil, e
 	}
 	// 返回文件信息
 	return &ModFile{
-		Filename: status.Name(),
-		Sha256:   checksum,
-		Size:     status.Size(),
-		Type:     modType,
+		Filename:    status.Name(),
+		Sha256:      hashes.Sha256,
+		Sha1:        hashes.Sha1,
+		Sha512:      hashes.Sha512,
+		Fingerprint: hashes.Fingerprint,
+		Size:        status.Size(),
+		Type:        modType,
 	}, nil
 }
 
