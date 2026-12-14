@@ -1,0 +1,361 @@
+package com.swsk33.mcserversync.gui;
+
+import com.swsk33.mcserversync.config.SyncConfig;
+import com.swsk33.mcserversync.sync.SyncService;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+
+public class SyncConfigScreen extends Screen {
+    private final Screen parent;
+    private final SyncConfig config;
+    private final SyncService syncService;
+
+    private int activeTab = 0; // 0 = Basic & Sync, 1 = API & Advanced
+    private String statusMessage = "";
+    private int statusColor = 0xAAAAAA;
+    private volatile boolean busy = false;
+
+    // Draft values preserved across tab switches & resize
+    private String draftHost;
+    private String draftPort;
+    private boolean draftOnlyBothSide;
+    private boolean draftFetchClientMods;
+    private boolean draftRemoveExtra;
+    private boolean draftSoftRemove;
+    private boolean draftAutoSync;
+    private SyncConfig.UnknownSidePolicy draftUnknownPolicy;
+    private SyncConfig.ApiPriority draftApiPriority;
+    private String draftCfKey;
+    private String draftConcurrency;
+    private String draftIgnoreNames;
+    private String draftModFolder;
+
+    private EditBox hostBox;
+    private EditBox portBox;
+    private EditBox cfKeyBox;
+    private EditBox concurrencyBox;
+    private EditBox ignoreNamesBox;
+    private EditBox modFolderBox;
+
+    private Button tabBasicBtn;
+    private Button tabAdvancedBtn;
+    private Button testConnBtn;
+    private Button syncNowBtn;
+
+    public SyncConfigScreen(Screen parent, SyncService syncService) {
+        super(Component.translatable("mc-server-sync.screen.title"));
+        this.parent = parent;
+        this.config = SyncConfig.getInstance();
+        this.syncService = syncService;
+        loadDraftFromConfig();
+    }
+
+    private void loadDraftFromConfig() {
+        this.draftHost = config.serverHost;
+        this.draftPort = String.valueOf(config.serverPort);
+        this.draftOnlyBothSide = config.onlySyncBothSideMods;
+        this.draftFetchClientMods = config.fetchClientMods;
+        this.draftRemoveExtra = config.removeExtraClientMods;
+        this.draftSoftRemove = config.softRemove;
+        this.draftAutoSync = config.autoSyncOnStartup;
+        this.draftUnknownPolicy = config.unknownSidePolicy;
+        this.draftApiPriority = config.apiPriority;
+        this.draftCfKey = config.curseForgeApiKey;
+        this.draftConcurrency = String.valueOf(config.fetchConcurrency);
+        this.draftIgnoreNames = String.join(", ", config.ignoreFileNames);
+        this.draftModFolder = config.modFolder;
+    }
+
+    private void captureCurrentEditBoxes() {
+        if (hostBox != null) draftHost = hostBox.getValue();
+        if (portBox != null) draftPort = portBox.getValue();
+        if (cfKeyBox != null) draftCfKey = cfKeyBox.getValue();
+        if (concurrencyBox != null) draftConcurrency = concurrencyBox.getValue();
+        if (ignoreNamesBox != null) draftIgnoreNames = ignoreNamesBox.getValue();
+        if (modFolderBox != null) draftModFolder = modFolderBox.getValue();
+    }
+
+    @Override
+    protected void init() {
+        clearWidgets();
+        hostBox = null;
+        portBox = null;
+        cfKeyBox = null;
+        concurrencyBox = null;
+        ignoreNamesBox = null;
+        modFolderBox = null;
+
+        int centerX = this.width / 2;
+        int tabWidth = 130;
+        tabBasicBtn = addRenderableWidget(Button.builder(
+                Component.translatable("mc-server-sync.tab.basic"),
+                b -> switchTab(0)
+        ).bounds(centerX - tabWidth - 4, 28, tabWidth, 20).build());
+        tabAdvancedBtn = addRenderableWidget(Button.builder(
+                Component.translatable("mc-server-sync.tab.advanced"),
+                b -> switchTab(1)
+        ).bounds(centerX + 4, 28, tabWidth, 20).build());
+
+        tabBasicBtn.active = (activeTab != 0);
+        tabAdvancedBtn.active = (activeTab != 1);
+
+        int colLeft = centerX - 155;
+        int colRight = centerX + 5;
+        int fieldWidth = 150;
+        int startY = 62;
+        int rowStep = 26;
+
+        if (activeTab == 0) {
+            hostBox = new EditBox(this.font, colLeft, startY, fieldWidth, 20, Component.literal("Host"));
+            hostBox.setMaxLength(255);
+            hostBox.setValue(draftHost);
+            addRenderableWidget(hostBox);
+
+            portBox = new EditBox(this.font, colRight, startY, fieldWidth, 20, Component.literal("Port"));
+            portBox.setMaxLength(6);
+            portBox.setValue(draftPort);
+            addRenderableWidget(portBox);
+
+            int y = startY + rowStep + 6;
+            addRenderableWidget(CycleButton.onOffBuilder(draftOnlyBothSide)
+                    .create(colLeft, y, fieldWidth, 20,
+                            Component.translatable("mc-server-sync.option.only_both"),
+                            (btn, val) -> draftOnlyBothSide = val));
+
+            addRenderableWidget(CycleButton.onOffBuilder(draftFetchClientMods)
+                    .create(colRight, y, fieldWidth, 20,
+                            Component.translatable("mc-server-sync.option.fetch_client"),
+                            (btn, val) -> draftFetchClientMods = val));
+
+            y += rowStep;
+            addRenderableWidget(CycleButton.onOffBuilder(draftRemoveExtra)
+                    .create(colLeft, y, fieldWidth, 20,
+                            Component.translatable("mc-server-sync.option.remove_extra"),
+                            (btn, val) -> draftRemoveExtra = val));
+
+            addRenderableWidget(CycleButton.onOffBuilder(draftSoftRemove)
+                    .create(colRight, y, fieldWidth, 20,
+                            Component.translatable("mc-server-sync.option.soft_remove"),
+                            (btn, val) -> draftSoftRemove = val));
+
+            y += rowStep;
+            addRenderableWidget(CycleButton.onOffBuilder(draftAutoSync)
+                    .create(colLeft, y, 310, 20,
+                            Component.translatable("mc-server-sync.option.auto_sync"),
+                            (btn, val) -> draftAutoSync = val));
+        } else {
+            addRenderableWidget(CycleButton.<SyncConfig.UnknownSidePolicy>builder(
+                            v -> Component.translatable("mc-server-sync.policy." + v.name().toLowerCase()),
+                            draftUnknownPolicy)
+                    .withValues(SyncConfig.UnknownSidePolicy.values())
+                    .create(colLeft, startY, fieldWidth, 20,
+                            Component.translatable("mc-server-sync.option.unknown_policy"),
+                            (btn, val) -> draftUnknownPolicy = val));
+
+            addRenderableWidget(CycleButton.<SyncConfig.ApiPriority>builder(
+                            v -> Component.translatable("mc-server-sync.api." + v.name().toLowerCase()),
+                            draftApiPriority)
+                    .withValues(SyncConfig.ApiPriority.values())
+                    .create(colRight, startY, fieldWidth, 20,
+                            Component.translatable("mc-server-sync.option.api_priority"),
+                            (btn, val) -> draftApiPriority = val));
+
+            int y = startY + rowStep + 10;
+            cfKeyBox = new EditBox(this.font, colLeft, y, 220, 20, Component.literal("CurseForge API Key"));
+            cfKeyBox.setMaxLength(256);
+            cfKeyBox.setValue(draftCfKey);
+            addRenderableWidget(cfKeyBox);
+
+            concurrencyBox = new EditBox(this.font, colLeft + 230, y, 80, 20, Component.literal("Concurrency"));
+            concurrencyBox.setMaxLength(3);
+            concurrencyBox.setValue(draftConcurrency);
+            addRenderableWidget(concurrencyBox);
+
+            y += rowStep + 10;
+            ignoreNamesBox = new EditBox(this.font, colLeft, y, 310, 20, Component.literal("Ignore File Names"));
+            ignoreNamesBox.setMaxLength(1024);
+            ignoreNamesBox.setValue(draftIgnoreNames);
+            addRenderableWidget(ignoreNamesBox);
+
+            y += rowStep + 10;
+            modFolderBox = new EditBox(this.font, colLeft, y, 310, 20, Component.literal("Mod Folder"));
+            modFolderBox.setMaxLength(512);
+            modFolderBox.setValue(draftModFolder);
+            addRenderableWidget(modFolderBox);
+        }
+
+        // Bottom action bar
+        int bottomY = this.height - 52;
+        testConnBtn = addRenderableWidget(Button.builder(
+                Component.translatable("mc-server-sync.action.test_connection"),
+                b -> onTestConnection()
+        ).bounds(centerX - 155, bottomY, 100, 20).build());
+
+        syncNowBtn = addRenderableWidget(Button.builder(
+                Component.translatable("mc-server-sync.action.sync_now"),
+                b -> onSyncNow()
+        ).bounds(centerX - 50, bottomY, 100, 20).build());
+
+        addRenderableWidget(Button.builder(
+                Component.translatable("mc-server-sync.action.reset"),
+                b -> onResetDefaults()
+        ).bounds(centerX + 55, bottomY, 100, 20).build());
+
+        int saveY = this.height - 28;
+        addRenderableWidget(Button.builder(
+                Component.translatable("mc-server-sync.action.save_done"),
+                b -> {
+                    applyDraftToConfig();
+                    config.save();
+                    onClose();
+                }
+        ).bounds(centerX - 155, saveY, 150, 20).build());
+
+        addRenderableWidget(Button.builder(
+                Component.translatable("gui.cancel"),
+                b -> onClose()
+        ).bounds(centerX + 5, saveY, 150, 20).build());
+
+        updateBusyState();
+    }
+
+    private void switchTab(int newTab) {
+        captureCurrentEditBoxes();
+        this.activeTab = newTab;
+        init();
+    }
+
+    private void applyDraftToConfig() {
+        captureCurrentEditBoxes();
+        config.serverHost = draftHost != null ? draftHost.trim() : "127.0.0.1";
+        try {
+            config.serverPort = Integer.parseInt(draftPort.trim());
+        } catch (NumberFormatException ignored) {
+            config.serverPort = 25566;
+        }
+        config.onlySyncBothSideMods = draftOnlyBothSide;
+        config.fetchClientMods = draftFetchClientMods;
+        config.removeExtraClientMods = draftRemoveExtra;
+        config.softRemove = draftSoftRemove;
+        config.autoSyncOnStartup = draftAutoSync;
+        config.unknownSidePolicy = draftUnknownPolicy;
+        config.apiPriority = draftApiPriority;
+        config.curseForgeApiKey = draftCfKey != null ? draftCfKey.trim() : "";
+        try {
+            config.fetchConcurrency = Integer.parseInt(draftConcurrency.trim());
+        } catch (NumberFormatException ignored) {
+            config.fetchConcurrency = 3;
+        }
+
+        List<String> ignores = new ArrayList<>();
+        if (draftIgnoreNames != null && !draftIgnoreNames.isBlank()) {
+            for (String part : draftIgnoreNames.split(",")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    ignores.add(trimmed);
+                }
+            }
+        }
+        config.ignoreFileNames = ignores;
+        config.modFolder = draftModFolder != null ? draftModFolder.trim() : "";
+        config.sanitize();
+    }
+
+    private void onResetDefaults() {
+        config.resetDefaults();
+        loadDraftFromConfig();
+        statusMessage = Component.translatable("mc-server-sync.status.reset").getString();
+        statusColor = 0x55FF55;
+        init();
+    }
+
+    private void onTestConnection() {
+        if (busy) return;
+        applyDraftToConfig();
+        config.save();
+        busy = true;
+        updateBusyState();
+        statusMessage = Component.translatable("mc-server-sync.status.testing").getString();
+        statusColor = 0xFFFF55;
+
+        CompletableFuture.supplyAsync(() -> syncService.pingServer(config))
+                .thenAccept(res -> Minecraft.getInstance().execute(() -> {
+                    busy = false;
+                    updateBusyState();
+                    if (res.success()) {
+                        statusMessage = "连接成功: " + res.message();
+                        statusColor = 0x55FF55;
+                    } else {
+                        statusMessage = "连接失败: " + res.message();
+                        statusColor = 0xFF5555;
+                    }
+                }));
+    }
+
+    private void onSyncNow() {
+        if (busy) return;
+        applyDraftToConfig();
+        config.save();
+        busy = true;
+        updateBusyState();
+        statusMessage = "正在准备同步...";
+        statusColor = 0xFFFF55;
+
+        CompletableFuture.supplyAsync(() -> syncService.runSync(config, msg ->
+                Minecraft.getInstance().execute(() -> statusMessage = msg)
+        )).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+            busy = false;
+            updateBusyState();
+            if (res.success()) {
+                statusMessage = res.summary() + (res.requiresRestart() ? " (请重启游戏以生效!)" : "");
+                statusColor = 0x55FF55;
+            } else {
+                statusMessage = res.summary();
+                statusColor = 0xFF5555;
+            }
+        }));
+    }
+
+    private void updateBusyState() {
+        if (testConnBtn != null) testConnBtn.active = !busy;
+        if (syncNowBtn != null) syncNowBtn.active = !busy;
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        int centerX = this.width / 2;
+        int colLeft = centerX - 155;
+        int colRight = centerX + 5;
+
+        graphics.centeredText(this.font, this.title, centerX, 10, 0xFFFFFF);
+
+        if (activeTab == 0) {
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.host"), colLeft, 52, 0xCCCCCC);
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.port"), colRight, 52, 0xCCCCCC);
+        } else {
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.cf_key"), colLeft, 88, 0xCCCCCC);
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.concurrency"), colLeft + 230, 88, 0xCCCCCC);
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.ignore_names"), colLeft, 124, 0xCCCCCC);
+            graphics.text(this.font, Component.translatable("mc-server-sync.label.mod_folder"), colLeft, 160, 0xCCCCCC);
+        }
+
+        if (statusMessage != null && !statusMessage.isEmpty()) {
+            graphics.centeredText(this.font, statusMessage, centerX, this.height - 68, statusColor);
+        }
+    }
+
+    @Override
+    public void onClose() {
+        Minecraft.getInstance().gui.setScreen(this.parent);
+    }
+}
