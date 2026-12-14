@@ -13,6 +13,9 @@
   "entrypoints": {
     "client": [
       "com.swsk33.mcserversync.McServerSyncClient"
+    ],
+    "modmenu": [
+      "com.swsk33.mcserversync.compat.ModMenuIntegration"
     ]
   },
   "depends": {
