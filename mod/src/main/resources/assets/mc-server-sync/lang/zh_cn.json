@@ -1,6 +1,5 @@
 {
   "mc-server-sync.screen.title": "MC Server Sync - 模组同步配置面板",
-  "mc-server-sync.button.open": "模组同步",
   "mc-server-sync.tab.basic": "基础与同步",
   "mc-server-sync.tab.advanced": "API 与高级",
   "mc-server-sync.label.host": "同步服务器地址",
@@ -30,6 +29,5 @@
   "mc-server-sync.restart.title": "模组列表已更新，需要重启游戏",
   "mc-server-sync.restart.body": "检测到客户端模组已新增或移除。请退出并重新启动 Minecraft，以使变更的模组生效。",
   "mc-server-sync.restart.quit": "退出游戏",
-  "mc-server-sync.restart.later": "稍后再说",
-  "key.mc-server-sync.open_config": "打开模组同步配置面板"
+  "mc-server-sync.restart.later": "稍后再说"
 }

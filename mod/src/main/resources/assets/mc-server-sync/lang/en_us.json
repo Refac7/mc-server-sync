@@ -1,6 +1,5 @@
 {
   "mc-server-sync.screen.title": "MC Server Sync - Configuration",
-  "mc-server-sync.button.open": "Mod Sync",
   "mc-server-sync.tab.basic": "Basic & Sync",
   "mc-server-sync.tab.advanced": "API & Advanced",
   "mc-server-sync.label.host": "Sync Server Host",
@@ -30,6 +29,5 @@
   "mc-server-sync.restart.title": "Restart Required",
   "mc-server-sync.restart.body": "Your mod list has been updated. Please restart Minecraft for the changes to take effect.",
   "mc-server-sync.restart.quit": "Quit Game",
-  "mc-server-sync.restart.later": "Later",
-  "key.mc-server-sync.open_config": "Open Mod Sync Config"
+  "mc-server-sync.restart.later": "Later"
 }
