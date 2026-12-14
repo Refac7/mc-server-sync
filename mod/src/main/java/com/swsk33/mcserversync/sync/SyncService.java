@@ -207,6 +207,7 @@ public class SyncService {
                     downloadedCount, skippedServerOnly, keptExtraCount, removedCount,
                     errors.isEmpty() ? "" : " (有 " + errors.size() + " 个错误)"
             );
+            LOGGER.info(summary);
             progress(progressCallback, summary);
             return new SyncResult(errors.isEmpty(), downloadedCount, skippedServerOnly, keptExtraCount, removedCount, errors, summary);
         } catch (Exception e) {
@@ -337,6 +338,7 @@ public class SyncService {
                     throw new IOException("SHA-256 校验失败 (expected " + mod.sha256 + ", got " + actualSha256 + ")");
                 }
                 Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+                LOGGER.info("Downloaded mod: {}", mod.filename);
                 return;
             } catch (IOException e) {
                 lastEx = e;
