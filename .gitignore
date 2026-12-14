@@ -17,3 +17,8 @@ target/
 # 自定义
 # 测试的运行路径
 test-run-path/
+
+# Minecraft 26.3 Fabric 模组构建产物
+mod/.gradle/
+mod/build/
+mod/run/
