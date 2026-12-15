@@ -10,6 +10,7 @@
   "mc-server-sync.label.mod_folder": "Mod Folder (empty = auto gameDir/mods)",
   "mc-server-sync.option.only_both": "Both-Side Only",
   "mc-server-sync.option.fetch_client": "Fetch Client Mods",
+  "mc-server-sync.option.only_both_client": "Client-Mods Both-Side",
   "mc-server-sync.option.remove_extra": "Remove Extra Mods",
   "mc-server-sync.option.soft_remove": "Soft Remove",
   "mc-server-sync.option.auto_sync": "Auto Sync on Startup",

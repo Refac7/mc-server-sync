@@ -30,6 +30,7 @@ public class SyncConfigScreen extends Screen {
     private String draftPort;
     private boolean draftOnlyBothSide;
     private boolean draftFetchClientMods;
+    private boolean draftOnlyBothSideClient;
     private boolean draftRemoveExtra;
     private boolean draftSoftRemove;
     private boolean draftAutoSync;
@@ -65,6 +66,7 @@ public class SyncConfigScreen extends Screen {
         this.draftPort = String.valueOf(config.serverPort);
         this.draftOnlyBothSide = config.onlySyncBothSideMods;
         this.draftFetchClientMods = config.fetchClientMods;
+        this.draftOnlyBothSideClient = config.onlySyncBothSideClientMods;
         this.draftRemoveExtra = config.removeExtraClientMods;
         this.draftSoftRemove = config.softRemove;
         this.draftAutoSync = config.autoSyncOnStartup;
@@ -149,8 +151,13 @@ public class SyncConfigScreen extends Screen {
                             (btn, val) -> draftSoftRemove = val));
 
             y += rowStep;
+            addRenderableWidget(CycleButton.onOffBuilder(draftOnlyBothSideClient)
+                    .create(colLeft, y, fieldWidth, 20,
+                            Component.translatable("mc-server-sync.option.only_both_client"),
+                            (btn, val) -> draftOnlyBothSideClient = val));
+
             addRenderableWidget(CycleButton.onOffBuilder(draftAutoSync)
-                    .create(colLeft, y, 310, 20,
+                    .create(colRight, y, fieldWidth, 20,
                             Component.translatable("mc-server-sync.option.auto_sync"),
                             (btn, val) -> draftAutoSync = val));
         } else {
@@ -245,6 +252,7 @@ public class SyncConfigScreen extends Screen {
         }
         config.onlySyncBothSideMods = draftOnlyBothSide;
         config.fetchClientMods = draftFetchClientMods;
+        config.onlySyncBothSideClientMods = draftOnlyBothSideClient;
         config.removeExtraClientMods = draftRemoveExtra;
         config.softRemove = draftSoftRemove;
         config.autoSyncOnStartup = draftAutoSync;

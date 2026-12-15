@@ -113,26 +113,7 @@ public class SyncService {
             int skippedServerOnly = 0;
 
             if (config.onlySyncBothSideMods && !serverBothRaw.isEmpty()) {
-                progress(progressCallback, "正在通过 Modrinth / CurseForge API 识别双端模组...");
-                Map<String, ModSide> sideMap = metadataResolver.resolveSides(serverBothRaw, config);
-                for (ModFileInfo mod : serverBothRaw) {
-                    ModSide side = sideMap.getOrDefault(mod.sha256, ModSide.UNKNOWN);
-                    switch (side) {
-                        case BOTH_REQUIRED -> targetServerMods.add(mod);
-                        case SERVER_ONLY, CLIENT_ONLY -> {
-                            skippedServerOnly++;
-                            LOGGER.info("Skipping non-both-side mod [{}]: {}", side, mod.filename);
-                        }
-                        case UNKNOWN -> {
-                            if (config.unknownSidePolicy == SyncConfig.UnknownSidePolicy.SYNC) {
-                                targetServerMods.add(mod);
-                            } else {
-                                skippedServerOnly++;
-                                LOGGER.info("Skipping unknown-side mod per policy: {}", mod.filename);
-                            }
-                        }
-                    }
-                }
+                skippedServerOnly += filterBothSideMods(serverBothRaw, config, progressCallback, targetServerMods);
             } else {
                 targetServerMods.addAll(serverBothRaw);
             }
@@ -141,7 +122,11 @@ public class SyncService {
                 progress(progressCallback, "正在获取服务端额外客户端模组列表...");
                 try {
                     List<ModFileInfo> clientMods = fetchModList(config.getBaseUrl() + "/api/mod-info/get-all-client");
-                    targetServerMods.addAll(clientMods);
+                    if (config.onlySyncBothSideClientMods && !clientMods.isEmpty()) {
+                        skippedServerOnly += filterBothSideMods(clientMods, config, progressCallback, targetServerMods);
+                    } else {
+                        targetServerMods.addAll(clientMods);
+                    }
                 } catch (Exception e) {
                     errors.add("获取服务端客户端模组列表失败: " + e.getMessage());
                 }
@@ -259,6 +244,36 @@ public class SyncService {
             errors.add(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
             return new SyncResult(false, 0, 0, 0, 0, errors, "同步失败: " + errors.get(0));
         }
+    }
+
+    private int filterBothSideMods(
+            List<ModFileInfo> rawMods,
+            SyncConfig config,
+            Consumer<String> progressCallback,
+            List<ModFileInfo> outTarget
+    ) {
+        int skipped = 0;
+        progress(progressCallback, "正在通过 Modrinth / CurseForge API 识别双端模组...");
+        Map<String, ModSide> sideMap = metadataResolver.resolveSides(rawMods, config);
+        for (ModFileInfo mod : rawMods) {
+            ModSide side = sideMap.getOrDefault(mod.sha256, ModSide.UNKNOWN);
+            switch (side) {
+                case BOTH_REQUIRED -> outTarget.add(mod);
+                case SERVER_ONLY, CLIENT_ONLY -> {
+                    skipped++;
+                    LOGGER.info("Skipping non-both-side mod [{}]: {}", side, mod.filename);
+                }
+                case UNKNOWN -> {
+                    if (config.unknownSidePolicy == SyncConfig.UnknownSidePolicy.SYNC) {
+                        outTarget.add(mod);
+                    } else {
+                        skipped++;
+                        LOGGER.info("Skipping unknown-side mod per policy: {}", mod.filename);
+                    }
+                }
+            }
+        }
+        return skipped;
     }
 
     private List<ModFileInfo> fetchModList(String url) throws IOException, InterruptedException {

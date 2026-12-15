@@ -10,6 +10,7 @@
   "mc-server-sync.label.mod_folder": "模组目录 (留空自动使用当前游戏 mods 目录)",
   "mc-server-sync.option.only_both": "仅同步双端模组",
   "mc-server-sync.option.fetch_client": "同步额外客户端模组",
+  "mc-server-sync.option.only_both_client": "client模组仅双端",
   "mc-server-sync.option.remove_extra": "删除客户端多余模组",
   "mc-server-sync.option.soft_remove": "软删除(移至备份)",
   "mc-server-sync.option.auto_sync": "启动游戏时自动同步",
