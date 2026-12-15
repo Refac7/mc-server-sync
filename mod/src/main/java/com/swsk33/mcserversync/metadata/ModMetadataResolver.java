@@ -38,6 +38,7 @@ public class ModMetadataResolver {
     private static final String MODRINTH_API = "https://api.modrinth.com/v2";
     private static final String CURSEFORGE_API = "https://api.curseforge.com/v1";
     private static final String USER_AGENT = "mc-server-sync/2.0.0 (Minecraft 26.3 Fabric Mod)";
+    private static final long UNKNOWN_CACHE_TTL_MS = 24L * 60 * 60 * 1000;
     private static final Pattern VERSION_SUFFIX_PATTERN = Pattern.compile(
             "(?i)(-[vV]?\\d+.*|\\+mc.*|_\\d+.*|\\.(jar|zip))$"
     );
@@ -70,17 +71,21 @@ public class ModMetadataResolver {
         loadCache();
     }
 
-    public Map<String, ModSide> resolveSides(List<ModFileInfo> mods, SyncConfig config) {
+    public synchronized Map<String, ModSide> resolveSides(List<ModFileInfo> mods, SyncConfig config) {
         Map<String, ModSide> result = new HashMap<>();
         List<ModFileInfo> unresolved = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        int cacheHits = 0;
 
         for (ModFileInfo mod : mods) {
             CacheEntry cached = cache.get(mod.sha256);
             if (cached != null) {
                 try {
                     ModSide side = ModSide.valueOf(cached.side);
-                    if (side != ModSide.UNKNOWN) {
+                    boolean validUnknown = (side == ModSide.UNKNOWN) && (now - cached.timestamp < UNKNOWN_CACHE_TTL_MS);
+                    if (side != ModSide.UNKNOWN || validUnknown) {
                         result.put(mod.sha256, side);
+                        cacheHits++;
                         continue;
                     }
                 } catch (IllegalArgumentException ignored) {
@@ -89,6 +94,7 @@ public class ModMetadataResolver {
             unresolved.add(mod);
         }
 
+        LOGGER.info("Mod side cache: {} hit(s), {} remote lookup(s)", cacheHits, unresolved.size());
         if (unresolved.isEmpty()) {
             return result;
         }
@@ -109,7 +115,10 @@ public class ModMetadataResolver {
         }
 
         for (ModFileInfo mod : unresolved) {
-            result.putIfAbsent(mod.sha256, ModSide.UNKNOWN);
+            if (!result.containsKey(mod.sha256)) {
+                result.put(mod.sha256, ModSide.UNKNOWN);
+                cache.put(mod.sha256, new CacheEntry(ModSide.UNKNOWN, "unresolved-ttl-24h"));
+            }
         }
 
         saveCache();
