@@ -11,6 +11,9 @@
   "icon": "assets/mc-server-sync/icon.png",
   "environment": "client",
   "entrypoints": {
+    "preLaunch": [
+      "com.swsk33.mcserversync.McServerSyncPreLaunch"
+    ],
     "client": [
       "com.swsk33.mcserversync.McServerSyncClient"
     ],

@@ -1,6 +1,5 @@
 package com.swsk33.mcserversync;
 
-import com.swsk33.mcserversync.config.SyncConfig;
 import com.swsk33.mcserversync.gui.RestartNoticeScreen;
 import com.swsk33.mcserversync.sync.SyncService;
 import net.fabricmc.api.ClientModInitializer;
@@ -20,11 +19,10 @@ public class McServerSyncClient implements ClientModInitializer {
     public static final String MOD_ID = "mc-server-sync";
     private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-    private static final SyncService SYNC_SERVICE = new SyncService();
     private static volatile SyncService.SyncResult pendingRestartNotice;
 
     public static SyncService getSyncService() {
-        return SYNC_SERVICE;
+        return McServerSyncPreLaunch.getSyncService();
     }
 
     public static void notifyRestartRequired(SyncService.SyncResult result) {
@@ -35,8 +33,6 @@ public class McServerSyncClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        SyncConfig config = SyncConfig.getInstance();
-
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof TitleScreen && pendingRestartNotice != null) {
                 SyncService.SyncResult notice = pendingRestartNotice;
@@ -46,10 +42,9 @@ public class McServerSyncClient implements ClientModInitializer {
         });
 
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
-            if (config.autoSyncOnStartup) {
-                LOGGER.info("Starting automatic mod sync check against {}", config.getBaseUrl());
-                CompletableFuture.supplyAsync(() -> SYNC_SERVICE.runSync(config, null))
-                        .thenAccept(result -> client.execute(() -> showStartupToast(client, result)));
+            CompletableFuture<SyncService.SyncResult> future = McServerSyncPreLaunch.getStartupSyncFuture();
+            if (future != null) {
+                future.thenAccept(result -> client.execute(() -> showStartupToast(client, result)));
             }
         });
     }
