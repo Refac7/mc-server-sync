@@ -21,4 +21,5 @@ test-run-path/
 # Minecraft 26.3 Fabric 模组构建产物
 mod/.gradle/
 mod/build/
+mod/bin/
 mod/run/
