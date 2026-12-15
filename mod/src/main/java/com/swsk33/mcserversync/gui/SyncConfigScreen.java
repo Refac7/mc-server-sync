@@ -300,12 +300,33 @@ public class SyncConfigScreen extends Screen {
                 .thenAccept(res -> Minecraft.getInstance().execute(() -> {
                     busy = false;
                     updateBusyState();
+                    List<ActionResultScreen.DetailLine> lines = new ArrayList<>();
+                    lines.add(new ActionResultScreen.DetailLine("目标服务器: " + config.getBaseUrl(), 0xFFCCCCCC));
                     if (res.success()) {
                         statusMessage = "连接成功: " + res.message();
                         statusColor = 0xFF55FF55;
+                        lines.add(new ActionResultScreen.DetailLine("连接状态: 成功 (" + res.message() + ")", 0xFF55FF55));
+                        lines.add(new ActionResultScreen.DetailLine("同步服务端响应正常，可以执行模组同步。", 0xFFFFFFFF));
+                        Minecraft.getInstance().gui.setScreen(new ActionResultScreen(
+                                this,
+                                Component.literal("连接测试成功"),
+                                0xFF55FF55,
+                                lines,
+                                false
+                        ));
                     } else {
                         statusMessage = "连接失败: " + res.message();
                         statusColor = 0xFFFF5555;
+                        lines.add(new ActionResultScreen.DetailLine("连接状态: 失败", 0xFFFF5555));
+                        lines.add(new ActionResultScreen.DetailLine("错误信息: " + res.message(), 0xFFFFAAAA));
+                        lines.add(new ActionResultScreen.DetailLine("请检查服务端是否运行、地址/端口是否正确以及防火墙设置。", 0xFFCCCCCC));
+                        Minecraft.getInstance().gui.setScreen(new ActionResultScreen(
+                                this,
+                                Component.literal("连接测试失败"),
+                                0xFFFF5555,
+                                lines,
+                                false
+                        ));
                     }
                 }));
     }
@@ -324,15 +345,51 @@ public class SyncConfigScreen extends Screen {
         )).thenAccept(res -> Minecraft.getInstance().execute(() -> {
             busy = false;
             updateBusyState();
+            List<ActionResultScreen.DetailLine> lines = new ArrayList<>();
+            lines.add(new ActionResultScreen.DetailLine("目标服务器: " + config.getBaseUrl(), 0xFFCCCCCC));
+            lines.add(new ActionResultScreen.DetailLine("本地模组目录: " + config.resolveModFolder(), 0xFFCCCCCC));
+            lines.add(new ActionResultScreen.DetailLine("新增模组 (" + res.addedMods().size() + "): "
+                    + (res.addedMods().isEmpty() ? "无" : String.join(", ", res.addedMods())), 0xFF55FF55));
+            lines.add(new ActionResultScreen.DetailLine("更新模组 (" + res.updatedMods().size() + "): "
+                    + (res.updatedMods().isEmpty() ? "无" : String.join(", ", res.updatedMods())), 0xFFFFFF55));
+            lines.add(new ActionResultScreen.DetailLine("跳过非双端模组: " + res.skippedServerOnlyCount() + " 个", 0xFFAAAAAA));
+            lines.add(new ActionResultScreen.DetailLine("保留本地多余模组: " + res.keptExtraCount() + " 个", 0xFFAAAAAA));
+            lines.add(new ActionResultScreen.DetailLine("移除本地多余模组 (" + res.removedMods().size() + "): "
+                    + (res.removedMods().isEmpty() ? "无" : String.join(", ", res.removedMods())), 0xFFFFFF55));
+
+            if (res.errors() != null && !res.errors().isEmpty()) {
+                lines.add(new ActionResultScreen.DetailLine("错误详情:", 0xFFFF5555));
+                for (String err : res.errors()) {
+                    lines.add(new ActionResultScreen.DetailLine("- " + err, 0xFFFFAAAA));
+                }
+            }
+
             if (res.success()) {
                 statusMessage = res.summary() + (res.requiresRestart() ? " (请重启游戏以生效!)" : "");
                 statusColor = 0xFF55FF55;
                 if (res.requiresRestart()) {
                     McServerSyncClient.notifyRestartRequired(res);
+                    lines.add(new ActionResultScreen.DetailLine("模组列表已变更，需要重启 Minecraft 才能生效！", 0xFFFFAA00));
+                } else {
+                    lines.add(new ActionResultScreen.DetailLine("所有必需模组已处于最新状态，无需重启。", 0xFF55FF55));
                 }
+                Minecraft.getInstance().gui.setScreen(new ActionResultScreen(
+                        this,
+                        Component.literal("模组同步完成"),
+                        0xFF55FF55,
+                        lines,
+                        res.requiresRestart()
+                ));
             } else {
                 statusMessage = res.summary();
                 statusColor = 0xFFFF5555;
+                Minecraft.getInstance().gui.setScreen(new ActionResultScreen(
+                        this,
+                        Component.literal("模组同步失败"),
+                        0xFFFF5555,
+                        lines,
+                        false
+                ));
             }
         }));
     }

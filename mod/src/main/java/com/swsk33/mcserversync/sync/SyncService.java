@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -59,6 +60,9 @@ public class SyncService {
             int skippedServerOnlyCount,
             int keptExtraCount,
             int removedCount,
+            List<String> addedMods,
+            List<String> updatedMods,
+            List<String> removedMods,
             List<String> errors,
             String summary
     ) {
@@ -103,17 +107,19 @@ public class SyncService {
             progress(progressCallback, "正在连接同步服务端...");
             PingResult ping = pingServer(config);
             if (!ping.success()) {
-                return new SyncResult(false, 0, 0, 0, 0, List.of("无法连接服务端: " + ping.message()),
+                return new SyncResult(false, 0, 0, 0, 0, List.of(), List.of(), List.of(),
+                        List.of("无法连接服务端: " + ping.message()),
                         "连接失败: " + ping.message());
             }
 
             progress(progressCallback, "正在获取服务端模组列表...");
             List<ModFileInfo> serverBothRaw = fetchModList(config.getBaseUrl() + "/api/mod-info/get-all-both");
             List<ModFileInfo> targetServerMods = new ArrayList<>();
+            List<String> skippedNames = new ArrayList<>();
             int skippedServerOnly = 0;
 
             if (config.onlySyncBothSideMods && !serverBothRaw.isEmpty()) {
-                skippedServerOnly += filterBothSideMods(serverBothRaw, config, progressCallback, targetServerMods);
+                skippedServerOnly += filterBothSideMods(serverBothRaw, config, progressCallback, targetServerMods, skippedNames);
             } else {
                 targetServerMods.addAll(serverBothRaw);
             }
@@ -123,7 +129,7 @@ public class SyncService {
                 try {
                     List<ModFileInfo> clientMods = fetchModList(config.getBaseUrl() + "/api/mod-info/get-all-client");
                     if (config.onlySyncBothSideClientMods && !clientMods.isEmpty()) {
-                        skippedServerOnly += filterBothSideMods(clientMods, config, progressCallback, targetServerMods);
+                        skippedServerOnly += filterBothSideMods(clientMods, config, progressCallback, targetServerMods, skippedNames);
                     } else {
                         targetServerMods.addAll(clientMods);
                     }
@@ -171,15 +177,16 @@ public class SyncService {
                 }
             }
 
+            List<String> downloadedFiles = Collections.synchronizedList(new ArrayList<>());
             int downloadedCount = 0;
             if (!toDownload.isEmpty()) {
-                downloadedCount = downloadMods(config, modFolder, toDownload, errors, progressCallback);
+                downloadedCount = downloadMods(config, modFolder, toDownload, downloadedFiles, errors, progressCallback);
             }
 
             // Collect mod IDs and normalized names of all synced mods present on disk
             // so old/duplicate versions of updated mods can be seamlessly replaced.
-            Set<String> syncedModIds = new HashSet<>();
-            Set<String> syncedBaseNames = new HashSet<>();
+            Map<String, String> syncedModIdToFile = new HashMap<>();
+            Map<String, String> syncedBaseNameToFile = new HashMap<>();
             if (config.replaceOldModVersions) {
                 for (ModFileInfo serverMod : serverBySha256.values()) {
                     if (ignored.contains(serverMod.filename)) {
@@ -194,11 +201,11 @@ public class SyncService {
                         }
                     }
                     if (modId != null) {
-                        syncedModIds.add(modId);
+                        syncedModIdToFile.putIfAbsent(modId, serverMod.filename);
                     } else {
                         String baseName = ModJarUtils.normalizeBaseName(serverMod.filename);
                         if (!baseName.isEmpty()) {
-                            syncedBaseNames.add(baseName);
+                            syncedBaseNameToFile.putIfAbsent(baseName, serverMod.filename);
                         }
                     }
                 }
@@ -207,50 +214,106 @@ public class SyncService {
             int removedCount = 0;
             int replacedOldCount = 0;
             int keptExtraCount = extraLocalMods.size();
+            List<String> updatedMods = new ArrayList<>();
+            List<String> removedExtraMods = new ArrayList<>();
+            List<String> keptExtraMods = new ArrayList<>();
+            Set<String> updatedNewFiles = new HashSet<>();
+
             if (!extraLocalMods.isEmpty()) {
                 for (LocalModEntry extra : extraLocalMods) {
-                    boolean isOldVersion = config.replaceOldModVersions && (
-                            (extra.modId != null && syncedModIds.contains(extra.modId)) ||
-                            (extra.modId == null && !extra.baseName.isEmpty() && syncedBaseNames.contains(extra.baseName))
-                    );
-                    if (isOldVersion) {
+                    String matchedNewFile = null;
+                    if (config.replaceOldModVersions) {
+                        if (extra.modId != null) {
+                            matchedNewFile = syncedModIdToFile.get(extra.modId);
+                        } else if (!extra.baseName.isEmpty()) {
+                            matchedNewFile = syncedBaseNameToFile.get(extra.baseName);
+                        }
+                    }
+                    if (matchedNewFile != null) {
                         progress(progressCallback, "正在清理旧版本模组: " + extra.info.filename);
                         if (removeModFile(config, modFolder, extra.info, errors)) {
                             replacedOldCount++;
                             removedCount++;
                             keptExtraCount--;
-                            LOGGER.info("Replaced old/duplicate mod version: {} (modId={})", extra.info.filename, extra.modId);
+                            updatedMods.add(extra.info.filename + " -> " + matchedNewFile);
+                            updatedNewFiles.add(matchedNewFile);
                         }
                     } else if (config.removeExtraClientMods) {
                         progress(progressCallback, "正在清理客户端多余模组: " + extra.info.filename);
                         if (removeModFile(config, modFolder, extra.info, errors)) {
                             removedCount++;
                             keptExtraCount--;
+                            removedExtraMods.add(extra.info.filename);
                         }
+                    } else {
+                        keptExtraMods.add(extra.info.filename);
                     }
                 }
             }
 
+            List<String> addedMods = new ArrayList<>();
+            for (String f : downloadedFiles) {
+                if (!updatedNewFiles.contains(f)) {
+                    addedMods.add(f);
+                }
+            }
+
             String summary = String.format(
-                    "同步完成: 下载 %d 个, 替换旧版 %d 个, 跳过非双端 %d 个, 保留本地多余 %d 个, 移除 %d 个%s",
-                    downloadedCount, replacedOldCount, skippedServerOnly, keptExtraCount, removedCount - replacedOldCount,
+                    "同步完成: 新增 %d 个, 更新 %d 个, 跳过非双端 %d 个, 保留本地多余 %d 个, 移除 %d 个%s",
+                    addedMods.size(), updatedMods.size(), skippedServerOnly, keptExtraCount, removedExtraMods.size(),
                     errors.isEmpty() ? "" : " (有 " + errors.size() + " 个错误)"
             );
-            LOGGER.info(summary);
+            logDetailedReport(config, addedMods, updatedMods, skippedNames, keptExtraMods, removedExtraMods, errors, summary);
             progress(progressCallback, summary);
-            return new SyncResult(errors.isEmpty(), downloadedCount, skippedServerOnly, keptExtraCount, removedCount, errors, summary);
+            return new SyncResult(
+                    errors.isEmpty(),
+                    downloadedCount,
+                    skippedServerOnly,
+                    keptExtraCount,
+                    removedCount,
+                    addedMods,
+                    updatedMods,
+                    removedExtraMods,
+                    errors,
+                    summary
+            );
         } catch (Exception e) {
             LOGGER.error("Sync failed", e);
             errors.add(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
-            return new SyncResult(false, 0, 0, 0, 0, errors, "同步失败: " + errors.get(0));
+            return new SyncResult(false, 0, 0, 0, 0, List.of(), List.of(), List.of(), errors, "同步失败: " + errors.get(0));
         }
+    }
+
+    private void logDetailedReport(
+            SyncConfig config,
+            List<String> addedMods,
+            List<String> updatedMods,
+            List<String> skippedNames,
+            List<String> keptExtraMods,
+            List<String> removedExtraMods,
+            List<String> errors,
+            String summary
+    ) {
+        LOGGER.info("========== 模组同步详细报告 ==========");
+        LOGGER.info("服务端: {} | 本地目录: {}", config.getBaseUrl(), config.resolveModFolder());
+        LOGGER.info("新增模组 ({}): {}", addedMods.size(), addedMods.isEmpty() ? "无" : String.join(", ", addedMods));
+        LOGGER.info("更新模组 ({}): {}", updatedMods.size(), updatedMods.isEmpty() ? "无" : String.join(", ", updatedMods));
+        LOGGER.info("跳过非双端 ({}): {}", skippedNames.size(), skippedNames.isEmpty() ? "无" : String.join(", ", skippedNames));
+        LOGGER.info("保留本地多余 ({}): {}", keptExtraMods.size(), keptExtraMods.isEmpty() ? "无" : String.join(", ", keptExtraMods));
+        LOGGER.info("移除本地多余 ({}): {}", removedExtraMods.size(), removedExtraMods.isEmpty() ? "无" : String.join(", ", removedExtraMods));
+        if (!errors.isEmpty()) {
+            LOGGER.warn("同步错误 ({}): {}", errors.size(), String.join(" | ", errors));
+        }
+        LOGGER.info("总结: {}", summary);
+        LOGGER.info("======================================");
     }
 
     private int filterBothSideMods(
             List<ModFileInfo> rawMods,
             SyncConfig config,
             Consumer<String> progressCallback,
-            List<ModFileInfo> outTarget
+            List<ModFileInfo> outTarget,
+            List<String> outSkippedNames
     ) {
         int skipped = 0;
         progress(progressCallback, "正在通过 Modrinth / CurseForge API 识别双端模组...");
@@ -261,14 +324,14 @@ public class SyncService {
                 case BOTH_REQUIRED -> outTarget.add(mod);
                 case SERVER_ONLY, CLIENT_ONLY -> {
                     skipped++;
-                    LOGGER.info("Skipping non-both-side mod [{}]: {}", side, mod.filename);
+                    outSkippedNames.add(mod.filename + " [" + side + "]");
                 }
                 case UNKNOWN -> {
                     if (config.unknownSidePolicy == SyncConfig.UnknownSidePolicy.SYNC) {
                         outTarget.add(mod);
                     } else {
                         skipped++;
-                        LOGGER.info("Skipping unknown-side mod per policy: {}", mod.filename);
+                        outSkippedNames.add(mod.filename + " [UNKNOWN]");
                     }
                 }
             }
@@ -331,6 +394,7 @@ public class SyncService {
             SyncConfig config,
             Path modFolder,
             List<ModFileInfo> toDownload,
+            List<String> downloadedFiles,
             List<String> errors,
             Consumer<String> progressCallback
     ) {
@@ -345,6 +409,7 @@ public class SyncService {
                 tasks.add(() -> {
                     try {
                         downloadSingleMod(config, modFolder, mod);
+                        downloadedFiles.add(mod.filename);
                         success.incrementAndGet();
                     } catch (Exception e) {
                         String msg = "下载 " + mod.filename + " 失败: " + e.getMessage();
