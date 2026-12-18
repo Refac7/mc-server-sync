@@ -359,6 +359,10 @@ public class SyncConfigScreen extends Screen {
             lines.add(new ActionResultScreen.DetailLine("保留本地多余模组: " + res.keptExtraCount() + " 个", 0xFFAAAAAA));
             lines.add(new ActionResultScreen.DetailLine("移除本地多余模组 (" + res.removedMods().size() + "): "
                     + (res.removedMods().isEmpty() ? "无" : String.join(", ", res.removedMods())), 0xFFFFFF55));
+            if (res.deferredMods() != null && !res.deferredMods().isEmpty()) {
+                lines.add(new ActionResultScreen.DetailLine("退出后自动清理 (" + res.deferredMods().size() + "): "
+                        + String.join(", ", res.deferredMods()) + " (当前被游戏占用，退出游戏后将自动处理)", 0xFFFFAA00));
+            }
 
             if (res.errors() != null && !res.errors().isEmpty()) {
                 lines.add(new ActionResultScreen.DetailLine("错误详情:", 0xFFFF5555));

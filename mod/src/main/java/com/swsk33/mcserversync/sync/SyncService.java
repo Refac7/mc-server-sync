@@ -63,12 +63,19 @@ public class SyncService {
             List<String> addedMods,
             List<String> updatedMods,
             List<String> removedMods,
+            List<String> deferredMods,
             List<String> errors,
             String summary
     ) {
         public boolean requiresRestart() {
-            return downloadedCount > 0 || removedCount > 0;
+            return downloadedCount > 0 || removedCount > 0 || (deferredMods != null && !deferredMods.isEmpty());
         }
+    }
+
+    private enum RemovalOutcome {
+        REMOVED_NOW,
+        DEFERRED_ON_EXIT,
+        FAILED
     }
 
     public SyncService() {
@@ -107,7 +114,7 @@ public class SyncService {
             progress(progressCallback, "正在连接同步服务端...");
             PingResult ping = pingServer(config);
             if (!ping.success()) {
-                return new SyncResult(false, 0, 0, 0, 0, List.of(), List.of(), List.of(),
+                return new SyncResult(false, 0, 0, 0, 0, List.of(), List.of(), List.of(), List.of(),
                         List.of("无法连接服务端: " + ping.message()),
                         "连接失败: " + ping.message());
             }
@@ -222,10 +229,10 @@ public class SyncService {
             }
 
             int removedCount = 0;
-            int replacedOldCount = 0;
             int keptExtraCount = extraLocalMods.size();
             List<String> updatedMods = new ArrayList<>();
             List<String> removedExtraMods = new ArrayList<>();
+            List<String> deferredMods = new ArrayList<>();
             List<String> keptExtraMods = new ArrayList<>();
             Set<String> updatedNewFiles = new HashSet<>();
 
@@ -241,19 +248,28 @@ public class SyncService {
                     }
                     if (matchedNewFile != null) {
                         progress(progressCallback, "正在清理旧版本模组: " + extra.info.filename);
-                        if (removeModFile(config, modFolder, extra.info, errors)) {
-                            replacedOldCount++;
+                        RemovalOutcome outcome = removeModFile(config, modFolder, extra.info);
+                        if (outcome == RemovalOutcome.REMOVED_NOW) {
                             removedCount++;
                             keptExtraCount--;
                             updatedMods.add(extra.info.filename + " -> " + matchedNewFile);
                             updatedNewFiles.add(matchedNewFile);
+                        } else if (outcome == RemovalOutcome.DEFERRED_ON_EXIT) {
+                            keptExtraCount--;
+                            updatedMods.add(extra.info.filename + " -> " + matchedNewFile + " (退出后清理)");
+                            updatedNewFiles.add(matchedNewFile);
+                            deferredMods.add(extra.info.filename);
                         }
                     } else if (config.removeExtraClientMods) {
                         progress(progressCallback, "正在清理客户端多余模组: " + extra.info.filename);
-                        if (removeModFile(config, modFolder, extra.info, errors)) {
+                        RemovalOutcome outcome = removeModFile(config, modFolder, extra.info);
+                        if (outcome == RemovalOutcome.REMOVED_NOW) {
                             removedCount++;
                             keptExtraCount--;
                             removedExtraMods.add(extra.info.filename);
+                        } else if (outcome == RemovalOutcome.DEFERRED_ON_EXIT) {
+                            keptExtraCount--;
+                            deferredMods.add(extra.info.filename);
                         }
                     } else {
                         keptExtraMods.add(extra.info.filename);
@@ -269,11 +285,12 @@ public class SyncService {
             }
 
             String summary = String.format(
-                    "同步完成: 新增 %d 个, 更新 %d 个, 跳过非双端 %d 个, 保留本地多余 %d 个, 移除 %d 个%s",
+                    "同步完成: 新增 %d 个, 更新 %d 个, 跳过非双端 %d 个, 保留本地多余 %d 个, 移除 %d 个%s%s",
                     addedMods.size(), updatedMods.size(), skippedServerOnly, keptExtraCount, removedExtraMods.size(),
+                    deferredMods.isEmpty() ? "" : ", 退出后清理 " + deferredMods.size() + " 个",
                     errors.isEmpty() ? "" : " (有 " + errors.size() + " 个错误)"
             );
-            logDetailedReport(config, addedMods, updatedMods, skippedNames, keptExtraMods, removedExtraMods, errors, summary);
+            logDetailedReport(config, addedMods, updatedMods, skippedNames, keptExtraMods, removedExtraMods, deferredMods, errors, summary);
             progress(progressCallback, summary);
             return new SyncResult(
                     errors.isEmpty(),
@@ -284,13 +301,14 @@ public class SyncService {
                     addedMods,
                     updatedMods,
                     removedExtraMods,
+                    deferredMods,
                     errors,
                     summary
             );
         } catch (Exception e) {
             LOGGER.error("Sync failed", e);
             errors.add(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
-            return new SyncResult(false, 0, 0, 0, 0, List.of(), List.of(), List.of(), errors, "同步失败: " + errors.get(0));
+            return new SyncResult(false, 0, 0, 0, 0, List.of(), List.of(), List.of(), List.of(), errors, "同步失败: " + errors.get(0));
         }
     }
 
@@ -301,6 +319,7 @@ public class SyncService {
             List<String> skippedNames,
             List<String> keptExtraMods,
             List<String> removedExtraMods,
+            List<String> deferredMods,
             List<String> errors,
             String summary
     ) {
@@ -311,6 +330,9 @@ public class SyncService {
         LOGGER.info("跳过非双端 ({}): {}", skippedNames.size(), skippedNames.isEmpty() ? "无" : String.join(", ", skippedNames));
         LOGGER.info("保留本地多余 ({}): {}", keptExtraMods.size(), keptExtraMods.isEmpty() ? "无" : String.join(", ", keptExtraMods));
         LOGGER.info("移除本地多余 ({}): {}", removedExtraMods.size(), removedExtraMods.isEmpty() ? "无" : String.join(", ", removedExtraMods));
+        if (!deferredMods.isEmpty()) {
+            LOGGER.info("退出后自动清理 ({}): {}", deferredMods.size(), String.join(", ", deferredMods));
+        }
         if (!errors.isEmpty()) {
             LOGGER.warn("同步错误 ({}): {}", errors.size(), String.join(" | ", errors));
         }
@@ -489,24 +511,25 @@ public class SyncService {
         }
     }
 
-    private boolean removeModFile(SyncConfig config, Path modFolder, ModFileInfo mod, List<String> errors) {
+    private RemovalOutcome removeModFile(SyncConfig config, Path modFolder, ModFileInfo mod) {
         Path origin = modFolder.resolve(mod.filename);
+        Path backupDest = config.softRemove ? config.resolveBackupFolder().resolve(mod.filename) : null;
         try {
             if (config.softRemove) {
                 Path backupDir = config.resolveBackupFolder();
                 Files.createDirectories(backupDir);
-                Files.move(origin, backupDir.resolve(mod.filename), StandardCopyOption.REPLACE_EXISTING);
+                Files.move(origin, backupDest, StandardCopyOption.REPLACE_EXISTING);
                 LOGGER.info("Moved extra mod {} to {}", mod.filename, backupDir);
             } else {
                 Files.deleteIfExists(origin);
                 LOGGER.info("Deleted extra mod {}", mod.filename);
             }
-            return true;
+            return RemovalOutcome.REMOVED_NOW;
         } catch (IOException e) {
-            String msg = "移除多余模组 " + mod.filename + " 失败: " + e.getMessage();
-            LOGGER.error(msg, e);
-            errors.add(msg);
-            return false;
+            PendingRemovalManager.queueRemoval(origin, backupDest, config.softRemove);
+            LOGGER.info("Mod {} is locked by the running game ({}); scheduled for automatic cleanup on exit.",
+                    mod.filename, e.getMessage());
+            return RemovalOutcome.DEFERRED_ON_EXIT;
         }
     }
 

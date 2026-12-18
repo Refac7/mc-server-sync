@@ -1,6 +1,7 @@
 package com.swsk33.mcserversync;
 
 import com.swsk33.mcserversync.config.SyncConfig;
+import com.swsk33.mcserversync.sync.PendingRemovalManager;
 import com.swsk33.mcserversync.sync.SyncService;
 import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
 import org.slf4j.Logger;
@@ -28,6 +29,7 @@ public class McServerSyncPreLaunch implements PreLaunchEntrypoint {
 
     @Override
     public void onPreLaunch() {
+        PendingRemovalManager.processPendingNow();
         SyncConfig config = SyncConfig.getInstance();
         if (config.autoSyncOnStartup) {
             LOGGER.info("PreLaunch: starting early automatic mod sync check against {}", config.getBaseUrl());
