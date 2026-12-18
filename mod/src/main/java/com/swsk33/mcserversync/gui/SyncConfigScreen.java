@@ -29,7 +29,7 @@ public class SyncConfigScreen extends Screen {
     private String draftHost;
     private String draftPort;
     private boolean draftOnlyBothSide;
-    private boolean draftFetchClientMods;
+    private SyncConfig.SyncSourceMode draftSyncSourceMode;
     private boolean draftOnlyBothSideClient;
     private boolean draftRemoveExtra;
     private boolean draftSoftRemove;
@@ -65,7 +65,7 @@ public class SyncConfigScreen extends Screen {
         this.draftHost = config.serverHost;
         this.draftPort = String.valueOf(config.serverPort);
         this.draftOnlyBothSide = config.onlySyncBothSideMods;
-        this.draftFetchClientMods = config.fetchClientMods;
+        this.draftSyncSourceMode = config.syncSourceMode;
         this.draftOnlyBothSideClient = config.onlySyncBothSideClientMods;
         this.draftRemoveExtra = config.removeExtraClientMods;
         this.draftSoftRemove = config.softRemove;
@@ -134,10 +134,13 @@ public class SyncConfigScreen extends Screen {
                             Component.translatable("mc-server-sync.option.only_both"),
                             (btn, val) -> draftOnlyBothSide = val));
 
-            addRenderableWidget(CycleButton.onOffBuilder(draftFetchClientMods)
+            addRenderableWidget(CycleButton.<SyncConfig.SyncSourceMode>builder(
+                            v -> Component.translatable("mc-server-sync.source." + v.name().toLowerCase()),
+                            draftSyncSourceMode)
+                    .withValues(SyncConfig.SyncSourceMode.values())
                     .create(colRight, y, fieldWidth, 20,
-                            Component.translatable("mc-server-sync.option.fetch_client"),
-                            (btn, val) -> draftFetchClientMods = val));
+                            Component.translatable("mc-server-sync.option.sync_source"),
+                            (btn, val) -> draftSyncSourceMode = val));
 
             y += rowStep;
             addRenderableWidget(CycleButton.onOffBuilder(draftRemoveExtra)
@@ -251,7 +254,7 @@ public class SyncConfigScreen extends Screen {
             config.serverPort = 25566;
         }
         config.onlySyncBothSideMods = draftOnlyBothSide;
-        config.fetchClientMods = draftFetchClientMods;
+        config.syncSourceMode = draftSyncSourceMode;
         config.onlySyncBothSideClientMods = draftOnlyBothSideClient;
         config.removeExtraClientMods = draftRemoveExtra;
         config.softRemove = draftSoftRemove;

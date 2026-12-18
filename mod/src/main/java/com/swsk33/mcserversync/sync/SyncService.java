@@ -112,20 +112,30 @@ public class SyncService {
                         "连接失败: " + ping.message());
             }
 
-            progress(progressCallback, "正在获取服务端模组列表...");
-            List<ModFileInfo> serverBothRaw = fetchModList(config.getBaseUrl() + "/api/mod-info/get-all-both");
+            SyncConfig.SyncSourceMode sourceMode = config.syncSourceMode != null
+                    ? config.syncSourceMode
+                    : SyncConfig.SyncSourceMode.MODS_ONLY;
+            boolean syncModsFolder = (sourceMode == SyncConfig.SyncSourceMode.MODS_ONLY
+                    || sourceMode == SyncConfig.SyncSourceMode.BOTH_FOLDERS);
+            boolean syncClientModsFolder = (sourceMode == SyncConfig.SyncSourceMode.CLIENT_MODS_ONLY
+                    || sourceMode == SyncConfig.SyncSourceMode.BOTH_FOLDERS);
+
             List<ModFileInfo> targetServerMods = new ArrayList<>();
             List<String> skippedNames = new ArrayList<>();
             int skippedServerOnly = 0;
 
-            if (config.onlySyncBothSideMods && !serverBothRaw.isEmpty()) {
-                skippedServerOnly += filterBothSideMods(serverBothRaw, config, progressCallback, targetServerMods, skippedNames);
-            } else {
-                targetServerMods.addAll(serverBothRaw);
+            if (syncModsFolder) {
+                progress(progressCallback, "正在获取服务端 mods 模组列表...");
+                List<ModFileInfo> serverBothRaw = fetchModList(config.getBaseUrl() + "/api/mod-info/get-all-both");
+                if (config.onlySyncBothSideMods && !serverBothRaw.isEmpty()) {
+                    skippedServerOnly += filterBothSideMods(serverBothRaw, config, progressCallback, targetServerMods, skippedNames);
+                } else {
+                    targetServerMods.addAll(serverBothRaw);
+                }
             }
 
-            if (config.fetchClientMods) {
-                progress(progressCallback, "正在获取服务端额外客户端模组列表...");
+            if (syncClientModsFolder) {
+                progress(progressCallback, "正在获取服务端 client-mods 模组列表...");
                 try {
                     List<ModFileInfo> clientMods = fetchModList(config.getBaseUrl() + "/api/mod-info/get-all-client");
                     if (config.onlySyncBothSideClientMods && !clientMods.isEmpty()) {
@@ -134,7 +144,7 @@ public class SyncService {
                         targetServerMods.addAll(clientMods);
                     }
                 } catch (Exception e) {
-                    errors.add("获取服务端客户端模组列表失败: " + e.getMessage());
+                    errors.add("获取服务端 client-mods 模组列表失败: " + e.getMessage());
                 }
             }
 
