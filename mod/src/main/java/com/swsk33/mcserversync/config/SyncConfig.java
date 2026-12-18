@@ -51,9 +51,9 @@ public class SyncConfig {
     public boolean fetchClientMods = false;
 
     /**
-     * Default: MODS_ONLY — sync source folders on the server (mods only, client-mods only, or both).
+     * Default: CLIENT_MODS_ONLY — sync source folders on the server (mods only, client-mods only, or both).
      */
-    public SyncSourceMode syncSourceMode = null;
+    public SyncSourceMode syncSourceMode = SyncSourceMode.CLIENT_MODS_ONLY;
 
     /**
      * Default: true — when fetchClientMods is enabled, also filter client-mods to only sync both-side mods.
@@ -128,7 +128,7 @@ public class SyncConfig {
         this.modFolder = defaults.modFolder;
         this.onlySyncBothSideMods = defaults.onlySyncBothSideMods;
         this.fetchClientMods = defaults.fetchClientMods;
-        this.syncSourceMode = SyncSourceMode.MODS_ONLY;
+        this.syncSourceMode = SyncSourceMode.CLIENT_MODS_ONLY;
         this.onlySyncBothSideClientMods = defaults.onlySyncBothSideClientMods;
         this.replaceOldModVersions = defaults.replaceOldModVersions;
         this.removeExtraClientMods = defaults.removeExtraClientMods;
@@ -152,7 +152,7 @@ public class SyncConfig {
             modFolder = "";
         }
         if (syncSourceMode == null) {
-            syncSourceMode = fetchClientMods ? SyncSourceMode.BOTH_FOLDERS : SyncSourceMode.MODS_ONLY;
+            syncSourceMode = fetchClientMods ? SyncSourceMode.BOTH_FOLDERS : SyncSourceMode.CLIENT_MODS_ONLY;
         }
         fetchClientMods = (syncSourceMode != SyncSourceMode.MODS_ONLY);
         if (unknownSidePolicy == null) {

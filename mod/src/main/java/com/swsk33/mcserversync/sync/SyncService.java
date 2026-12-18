@@ -114,7 +114,7 @@ public class SyncService {
 
             SyncConfig.SyncSourceMode sourceMode = config.syncSourceMode != null
                     ? config.syncSourceMode
-                    : SyncConfig.SyncSourceMode.MODS_ONLY;
+                    : SyncConfig.SyncSourceMode.CLIENT_MODS_ONLY;
             boolean syncModsFolder = (sourceMode == SyncConfig.SyncSourceMode.MODS_ONLY
                     || sourceMode == SyncConfig.SyncSourceMode.BOTH_FOLDERS);
             boolean syncClientModsFolder = (sourceMode == SyncConfig.SyncSourceMode.CLIENT_MODS_ONLY
